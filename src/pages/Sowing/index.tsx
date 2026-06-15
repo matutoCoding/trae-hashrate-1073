@@ -9,13 +9,125 @@ import {
 } from 'lucide-react';
 import { useGinsengStore } from '@/store';
 import { cn } from '@/lib/utils';
+import type { SowingRecord } from '@/types';
+
+const GERMINATION_METHODS = ['室外催芽法', '恒温催芽法', '变温催芽法', '沙藏催芽法'];
+
+const getTodayString = () => {
+  const today = new Date();
+  const year = today.getFullYear();
+  const month = String(today.getMonth() + 1).padStart(2, '0');
+  const day = String(today.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
+interface FormData {
+  siteId: string;
+  seedBatchId: string;
+  sowingDate: string;
+  germinationMethod: string;
+  spacingCm: string;
+  seedAmountKg: string;
+  germinationRate: string;
+  notes: string;
+}
+
+interface FormErrors {
+  siteId?: string;
+  seedBatchId?: string;
+  sowingDate?: string;
+  spacingCm?: string;
+  seedAmountKg?: string;
+}
+
+const initialFormData: FormData = {
+  siteId: '',
+  seedBatchId: '',
+  sowingDate: getTodayString(),
+  germinationMethod: GERMINATION_METHODS[0],
+  spacingCm: '',
+  seedAmountKg: '',
+  germinationRate: '',
+  notes: '',
+};
 
 export default function Sowing() {
-  const { seedBatches, sowingRecords, getSiteNameById } = useGinsengStore();
+  const { sites, seedBatches, sowingRecords, getSiteNameById, addSowing } = useGinsengStore();
   const [showAddModal, setShowAddModal] = useState(false);
+  const [formData, setFormData] = useState<FormData>(initialFormData);
+  const [formErrors, setFormErrors] = useState<FormErrors>({});
 
   const getBatchInfo = (batchId: string) => {
     return seedBatches.find(b => b.id === batchId);
+  };
+
+  const validateForm = (): boolean => {
+    const errors: FormErrors = {};
+
+    if (!formData.siteId) {
+      errors.siteId = '请选择参地';
+    }
+    if (!formData.seedBatchId) {
+      errors.seedBatchId = '请选择种子批次';
+    }
+    if (!formData.sowingDate) {
+      errors.sowingDate = '请选择播种日期';
+    }
+    if (!formData.spacingCm || parseFloat(formData.spacingCm) <= 0) {
+      errors.spacingCm = '请输入有效的株距';
+    }
+    if (!formData.seedAmountKg || parseFloat(formData.seedAmountKg) <= 0) {
+      errors.seedAmountKg = '请输入有效的用种量';
+    }
+
+    setFormErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
+
+  const generateNextId = (): string => {
+    const maxNum = sowingRecords.reduce((max, record) => {
+      const numStr = record.id.replace('SW', '');
+      const num = parseInt(numStr, 10);
+      return isNaN(num) ? max : Math.max(max, num);
+    }, 0);
+    const nextNum = maxNum + 1;
+    return `SW${String(nextNum).padStart(3, '0')}`;
+  };
+
+  const handleInputChange = (field: keyof FormData, value: string) => {
+    setFormData(prev => ({ ...prev, [field]: value }));
+    if (formErrors[field as keyof FormErrors]) {
+      setFormErrors(prev => ({ ...prev, [field]: undefined }));
+    }
+  };
+
+  const handleSubmit = () => {
+    if (!validateForm()) {
+      return;
+    }
+
+    const newRecord: SowingRecord = {
+      id: generateNextId(),
+      siteId: formData.siteId,
+      seedBatchId: formData.seedBatchId,
+      sowingDate: formData.sowingDate,
+      germinationMethod: formData.germinationMethod,
+      spacingCm: parseFloat(formData.spacingCm),
+      seedAmountKg: parseFloat(formData.seedAmountKg),
+      germinationRate: formData.germinationRate ? parseFloat(formData.germinationRate) : 0,
+      notes: formData.notes || undefined,
+    };
+
+    addSowing(newRecord);
+    setShowAddModal(false);
+    setFormData(initialFormData);
+    setFormErrors({});
+  };
+
+  const handleOpenModal = () => {
+    setFormData(initialFormData);
+    setFormErrors({});
+    setShowAddModal(true);
   };
 
   const chartData = useMemo(() => {
@@ -23,7 +135,7 @@ export default function Sowing() {
       .sort((a, b) => a.sowingDate.localeCompare(b.sowingDate))
       .map(record => {
         const siteName = getSiteNameById(record.siteId);
-        const batch = getBatchInfo(record.seedBatchId);
+        const batch = seedBatches.find(b => b.id === record.seedBatchId);
         return {
           name: `${siteName.slice(0, 4)}`,
           fullName: siteName,
@@ -32,7 +144,7 @@ export default function Sowing() {
           出苗率: record.germinationRate,
         };
       });
-  }, [sowingRecords, getSiteNameById]);
+  }, [sowingRecords, seedBatches, getSiteNameById]);
 
   const timelineRecords = useMemo(() => {
     return [...sowingRecords].sort((a, b) => b.sowingDate.localeCompare(a.sowingDate));
@@ -62,7 +174,7 @@ export default function Sowing() {
             </div>
           </div>
           <button
-            onClick={() => setShowAddModal(true)}
+            onClick={handleOpenModal}
             className="flex items-center gap-2 px-5 py-2.5 bg-forest-gradient text-white rounded-xl shadow-lg hover:shadow-xl hover:-translate-y-0.5 transition-all duration-200 font-medium"
           >
             <Plus className="w-4 h-4" />
@@ -460,61 +572,136 @@ export default function Sowing() {
             </div>
             <div className="p-6 space-y-4">
               <div>
-                <label className="block text-sm font-medium text-forest-700 mb-1.5">选择参地</label>
-                <select className="w-full px-4 py-2.5 rounded-xl border border-forest-200 bg-white text-forest-800 focus:outline-none focus:ring-2 focus:ring-forest-400 focus:border-transparent transition-all">
-                  <option>-- 请选择参地 --</option>
+                <label className="block text-sm font-medium text-forest-700 mb-1.5">
+                  选择参地 <span className="text-red-500">*</span>
+                </label>
+                <select
+                  value={formData.siteId}
+                  onChange={(e) => handleInputChange('siteId', e.target.value)}
+                  className={cn(
+                    "w-full px-4 py-2.5 rounded-xl border bg-white text-forest-800 focus:outline-none focus:ring-2 focus:ring-forest-400 focus:border-transparent transition-all",
+                    formErrors.siteId ? "border-red-400 focus:ring-red-400" : "border-forest-200"
+                  )}
+                >
+                  <option value="">-- 请选择参地 --</option>
+                  {sites.map(site => (
+                    <option key={site.id} value={site.id}>{site.name}</option>
+                  ))}
                 </select>
+                {formErrors.siteId && (
+                  <p className="mt-1 text-xs text-red-500">{formErrors.siteId}</p>
+                )}
               </div>
               <div>
-                <label className="block text-sm font-medium text-forest-700 mb-1.5">种子批次</label>
-                <select className="w-full px-4 py-2.5 rounded-xl border border-forest-200 bg-white text-forest-800 focus:outline-none focus:ring-2 focus:ring-forest-400 focus:border-transparent transition-all">
-                  <option>-- 请选择种子批次 --</option>
+                <label className="block text-sm font-medium text-forest-700 mb-1.5">
+                  种子批次 <span className="text-red-500">*</span>
+                </label>
+                <select
+                  value={formData.seedBatchId}
+                  onChange={(e) => handleInputChange('seedBatchId', e.target.value)}
+                  className={cn(
+                    "w-full px-4 py-2.5 rounded-xl border bg-white text-forest-800 focus:outline-none focus:ring-2 focus:ring-forest-400 focus:border-transparent transition-all",
+                    formErrors.seedBatchId ? "border-red-400 focus:ring-red-400" : "border-forest-200"
+                  )}
+                >
+                  <option value="">-- 请选择种子批次 --</option>
                   {seedBatches.map(b => (
                     <option key={b.id} value={b.id}>{b.batchNo} - {b.variety}</option>
                   ))}
                 </select>
+                {formErrors.seedBatchId && (
+                  <p className="mt-1 text-xs text-red-500">{formErrors.seedBatchId}</p>
+                )}
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-forest-700 mb-1.5">播种日期</label>
+                  <label className="block text-sm font-medium text-forest-700 mb-1.5">
+                    播种日期 <span className="text-red-500">*</span>
+                  </label>
                   <input
                     type="date"
-                    className="w-full px-4 py-2.5 rounded-xl border border-forest-200 bg-white text-forest-800 focus:outline-none focus:ring-2 focus:ring-forest-400 focus:border-transparent transition-all"
+                    value={formData.sowingDate}
+                    onChange={(e) => handleInputChange('sowingDate', e.target.value)}
+                    className={cn(
+                      "w-full px-4 py-2.5 rounded-xl border bg-white text-forest-800 focus:outline-none focus:ring-2 focus:ring-forest-400 focus:border-transparent transition-all",
+                      formErrors.sowingDate ? "border-red-400 focus:ring-red-400" : "border-forest-200"
+                    )}
                   />
+                  {formErrors.sowingDate && (
+                    <p className="mt-1 text-xs text-red-500">{formErrors.sowingDate}</p>
+                  )}
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-forest-700 mb-1.5">催芽方法</label>
-                  <select className="w-full px-4 py-2.5 rounded-xl border border-forest-200 bg-white text-forest-800 focus:outline-none focus:ring-2 focus:ring-forest-400 focus:border-transparent transition-all">
-                    <option>室外催芽法</option>
-                    <option>恒温催芽法</option>
-                    <option>变温催芽法</option>
+                  <select
+                    value={formData.germinationMethod}
+                    onChange={(e) => handleInputChange('germinationMethod', e.target.value)}
+                    className="w-full px-4 py-2.5 rounded-xl border border-forest-200 bg-white text-forest-800 focus:outline-none focus:ring-2 focus:ring-forest-400 focus:border-transparent transition-all"
+                  >
+                    {GERMINATION_METHODS.map(method => (
+                      <option key={method} value={method}>{method}</option>
+                    ))}
                   </select>
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-forest-700 mb-1.5">株距 (cm)</label>
+                  <label className="block text-sm font-medium text-forest-700 mb-1.5">
+                    株距 (cm) <span className="text-red-500">*</span>
+                  </label>
                   <input
                     type="number"
                     placeholder="10"
-                    className="w-full px-4 py-2.5 rounded-xl border border-forest-200 bg-white text-forest-800 placeholder:text-forest-300 focus:outline-none focus:ring-2 focus:ring-forest-400 focus:border-transparent transition-all"
+                    value={formData.spacingCm}
+                    onChange={(e) => handleInputChange('spacingCm', e.target.value)}
+                    className={cn(
+                      "w-full px-4 py-2.5 rounded-xl border bg-white text-forest-800 placeholder:text-forest-300 focus:outline-none focus:ring-2 focus:ring-forest-400 focus:border-transparent transition-all",
+                      formErrors.spacingCm ? "border-red-400 focus:ring-red-400" : "border-forest-200"
+                    )}
                   />
+                  {formErrors.spacingCm && (
+                    <p className="mt-1 text-xs text-red-500">{formErrors.spacingCm}</p>
+                  )}
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-forest-700 mb-1.5">用种量 (kg)</label>
+                  <label className="block text-sm font-medium text-forest-700 mb-1.5">
+                    用种量 (kg) <span className="text-red-500">*</span>
+                  </label>
                   <input
                     type="number"
                     placeholder="8"
                     step="0.1"
-                    className="w-full px-4 py-2.5 rounded-xl border border-forest-200 bg-white text-forest-800 placeholder:text-forest-300 focus:outline-none focus:ring-2 focus:ring-forest-400 focus:border-transparent transition-all"
+                    value={formData.seedAmountKg}
+                    onChange={(e) => handleInputChange('seedAmountKg', e.target.value)}
+                    className={cn(
+                      "w-full px-4 py-2.5 rounded-xl border bg-white text-forest-800 placeholder:text-forest-300 focus:outline-none focus:ring-2 focus:ring-forest-400 focus:border-transparent transition-all",
+                      formErrors.seedAmountKg ? "border-red-400 focus:ring-red-400" : "border-forest-200"
+                    )}
                   />
+                  {formErrors.seedAmountKg && (
+                    <p className="mt-1 text-xs text-red-500">{formErrors.seedAmountKg}</p>
+                  )}
                 </div>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-forest-700 mb-1.5">出苗率 (%)</label>
+                <input
+                  type="number"
+                  placeholder="可选，0-100"
+                  min="0"
+                  max="100"
+                  value={formData.germinationRate}
+                  onChange={(e) => handleInputChange('germinationRate', e.target.value)}
+                  className="w-full px-4 py-2.5 rounded-xl border border-forest-200 bg-white text-forest-800 placeholder:text-forest-300 focus:outline-none focus:ring-2 focus:ring-forest-400 focus:border-transparent transition-all"
+                />
               </div>
               <div>
                 <label className="block text-sm font-medium text-forest-700 mb-1.5">备注信息</label>
                 <textarea
                   rows={3}
                   placeholder="可填写催芽温度、播种细节等..."
+                  value={formData.notes}
+                  onChange={(e) => handleInputChange('notes', e.target.value)}
                   className="w-full px-4 py-2.5 rounded-xl border border-forest-200 bg-white text-forest-800 placeholder:text-forest-300 focus:outline-none focus:ring-2 focus:ring-forest-400 focus:border-transparent transition-all resize-none"
                 />
               </div>
@@ -527,7 +714,7 @@ export default function Sowing() {
                 取消
               </button>
               <button
-                onClick={() => setShowAddModal(false)}
+                onClick={handleSubmit}
                 className="px-5 py-2.5 rounded-xl bg-forest-gradient text-white shadow-lg hover:shadow-xl font-medium transition-all"
               >
                 确认提交

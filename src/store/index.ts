@@ -11,6 +11,61 @@ import {
   mockSalesOrders, mockMonthlySales, mockSowingProgress
 } from '@/data/mockData';
 
+const STORAGE_KEY = 'ginseng-farm-data-v1';
+
+const persistKeys = [
+  'sites', 'seedBatches', 'sowingRecords', 'transplantRecords',
+  'fertilizerRecords', 'shadingConfigs', 'diseaseRecords', 'harvestRecords',
+  'gradingRecords', 'processingRecords', 'sortingRecords', 'customers', 'salesOrders'
+] as const;
+
+type PersistKey = typeof persistKeys[number];
+
+function loadFromStorage(): Partial<Record<PersistKey, unknown>> | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function saveToStorage(state: Partial<Record<PersistKey, unknown>>) {
+  try {
+    const toSave: Partial<Record<PersistKey, unknown>> = {};
+    persistKeys.forEach(key => {
+      if (state[key] !== undefined) {
+        toSave[key] = state[key];
+      }
+    });
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
+  } catch {
+    /* ignore */
+  }
+}
+
+const storedData = loadFromStorage();
+
+const initialState = {
+  sites: (storedData?.sites as GinsengSite[]) ?? mockGinsengSites,
+  seedBatches: (storedData?.seedBatches as SeedBatch[]) ?? mockSeedBatches,
+  sowingRecords: (storedData?.sowingRecords as SowingRecord[]) ?? mockSowingRecords,
+  transplantRecords: (storedData?.transplantRecords as TransplantRecord[]) ?? mockTransplantRecords,
+  fertilizerRecords: (storedData?.fertilizerRecords as FertilizerRecord[]) ?? mockFertilizerRecords,
+  shadingConfigs: (storedData?.shadingConfigs as ShadingConfig[]) ?? mockShadingConfigs,
+  diseaseRecords: (storedData?.diseaseRecords as DiseaseRecord[]) ?? mockDiseaseRecords,
+  harvestRecords: (storedData?.harvestRecords as HarvestRecord[]) ?? mockHarvestRecords,
+  gradingRecords: (storedData?.gradingRecords as GradingRecord[]) ?? mockGradingRecords,
+  processingRecords: (storedData?.processingRecords as ProcessingRecord[]) ?? mockProcessingRecords,
+  sortingRecords: (storedData?.sortingRecords as SortingRecord[]) ?? mockSortingRecords,
+  customers: (storedData?.customers as Customer[]) ?? mockCustomers,
+  salesOrders: (storedData?.salesOrders as SalesOrder[]) ?? mockSalesOrders,
+  monthlySales: mockMonthlySales,
+  sowingProgress: mockSowingProgress,
+};
+
 interface GinsengStore {
   sites: GinsengSite[];
   seedBatches: SeedBatch[];
@@ -45,30 +100,19 @@ interface GinsengStore {
   addFertilizer: (record: FertilizerRecord) => void;
   addShading: (config: ShadingConfig) => void;
   addDisease: (record: DiseaseRecord) => void;
+  updateDisease: (id: string, data: Partial<DiseaseRecord>) => void;
   addHarvest: (record: HarvestRecord) => void;
   addGrading: (record: GradingRecord) => void;
   addProcessing: (record: ProcessingRecord) => void;
+  updateProcessing: (id: string, data: Partial<ProcessingRecord>) => void;
   addSorting: (record: SortingRecord) => void;
   updateSalesOrder: (id: string, data: Partial<SalesOrder>) => void;
   addSalesOrder: (order: SalesOrder) => void;
+  resetAllData: () => void;
 }
 
 export const useGinsengStore = create<GinsengStore>((set, get) => ({
-  sites: mockGinsengSites,
-  seedBatches: mockSeedBatches,
-  sowingRecords: mockSowingRecords,
-  transplantRecords: mockTransplantRecords,
-  fertilizerRecords: mockFertilizerRecords,
-  shadingConfigs: mockShadingConfigs,
-  diseaseRecords: mockDiseaseRecords,
-  harvestRecords: mockHarvestRecords,
-  gradingRecords: mockGradingRecords,
-  processingRecords: mockProcessingRecords,
-  sortingRecords: mockSortingRecords,
-  customers: mockCustomers,
-  salesOrders: mockSalesOrders,
-  monthlySales: mockMonthlySales,
-  sowingProgress: mockSowingProgress,
+  ...initialState,
 
   getDashboardStats: () => {
     const state = get();
@@ -111,21 +155,101 @@ export const useGinsengStore = create<GinsengStore>((set, get) => ({
     harvests: get().harvestRecords.filter(r => r.siteId === siteId),
   }),
 
-  addSite: (site) => set(s => ({ sites: [...s.sites, site] })),
-  updateSite: (id, site) => set(s => ({
-    sites: s.sites.map(x => x.id === id ? { ...x, ...site } : x)
-  })),
-  addSowing: (r) => set(s => ({ sowingRecords: [...s.sowingRecords, r] })),
-  addTransplant: (r) => set(s => ({ transplantRecords: [...s.transplantRecords, r] })),
-  addFertilizer: (r) => set(s => ({ fertilizerRecords: [...s.fertilizerRecords, r] })),
-  addShading: (r) => set(s => ({ shadingConfigs: [...s.shadingConfigs, r] })),
-  addDisease: (r) => set(s => ({ diseaseRecords: [...s.diseaseRecords, r] })),
-  addHarvest: (r) => set(s => ({ harvestRecords: [...s.harvestRecords, r] })),
-  addGrading: (r) => set(s => ({ gradingRecords: [...s.gradingRecords, r] })),
-  addProcessing: (r) => set(s => ({ processingRecords: [...s.processingRecords, r] })),
-  addSorting: (r) => set(s => ({ sortingRecords: [...s.sortingRecords, r] })),
-  updateSalesOrder: (id, data) => set(s => ({
-    salesOrders: s.salesOrders.map(o => o.id === id ? { ...o, ...data } : o)
-  })),
-  addSalesOrder: (o) => set(s => ({ salesOrders: [...s.salesOrders, o] })),
+  addSite: (site) => {
+    set(s => {
+      const next = { sites: [...s.sites, site] };
+      saveToStorage(next);
+      return next;
+    });
+  },
+  updateSite: (id, site) => set(s => {
+    const next = { sites: s.sites.map(x => x.id === id ? { ...x, ...site } : x) };
+    saveToStorage(next);
+    return next;
+  }),
+  addSowing: (r) => set(s => {
+    const next = { sowingRecords: [...s.sowingRecords, r] };
+    saveToStorage(next);
+    return next;
+  }),
+  addTransplant: (r) => set(s => {
+    const next = { transplantRecords: [...s.transplantRecords, r] };
+    saveToStorage(next);
+    return next;
+  }),
+  addFertilizer: (r) => set(s => {
+    const next = { fertilizerRecords: [...s.fertilizerRecords, r] };
+    saveToStorage(next);
+    return next;
+  }),
+  addShading: (r) => set(s => {
+    const next = { shadingConfigs: [...s.shadingConfigs, r] };
+    saveToStorage(next);
+    return next;
+  }),
+  addDisease: (r) => set(s => {
+    const next = { diseaseRecords: [...s.diseaseRecords, r] };
+    saveToStorage(next);
+    return next;
+  }),
+  updateDisease: (id, data) => set(s => {
+    const next = { diseaseRecords: s.diseaseRecords.map(d => d.id === id ? { ...d, ...data } : d) };
+    saveToStorage(next);
+    return next;
+  }),
+  addHarvest: (r) => set(s => {
+    const next = { harvestRecords: [...s.harvestRecords, r] };
+    saveToStorage(next);
+    return next;
+  }),
+  addGrading: (r) => set(s => {
+    const next = { gradingRecords: [...s.gradingRecords, r] };
+    saveToStorage(next);
+    return next;
+  }),
+  addProcessing: (r) => set(s => {
+    const next = { processingRecords: [...s.processingRecords, r] };
+    saveToStorage(next);
+    return next;
+  }),
+  updateProcessing: (id, data) => set(s => {
+    const next = { processingRecords: s.processingRecords.map(p => p.id === id ? { ...p, ...data } : p) };
+    saveToStorage(next);
+    return next;
+  }),
+  addSorting: (r) => set(s => {
+    const next = { sortingRecords: [...s.sortingRecords, r] };
+    saveToStorage(next);
+    return next;
+  }),
+  updateSalesOrder: (id, data) => set(s => {
+    const next = { salesOrders: s.salesOrders.map(o => o.id === id ? { ...o, ...data } : o) };
+    saveToStorage(next);
+    return next;
+  }),
+  addSalesOrder: (o) => set(s => {
+    const next = { salesOrders: [...s.salesOrders, o] };
+    saveToStorage(next);
+    return next;
+  }),
+
+  resetAllData: () => {
+    const fresh = {
+      sites: mockGinsengSites,
+      seedBatches: mockSeedBatches,
+      sowingRecords: mockSowingRecords,
+      transplantRecords: mockTransplantRecords,
+      fertilizerRecords: mockFertilizerRecords,
+      shadingConfigs: mockShadingConfigs,
+      diseaseRecords: mockDiseaseRecords,
+      harvestRecords: mockHarvestRecords,
+      gradingRecords: mockGradingRecords,
+      processingRecords: mockProcessingRecords,
+      sortingRecords: mockSortingRecords,
+      customers: mockCustomers,
+      salesOrders: mockSalesOrders,
+    };
+    saveToStorage(fresh);
+    set(fresh);
+  },
 }));
