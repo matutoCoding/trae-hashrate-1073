@@ -1,0 +1,80 @@
+/** @type {import('tailwindcss').Config} */
+
+export default {
+  darkMode: "class",
+  content: ["./index.html", "./src/**/*.{js,ts,jsx,tsx}"],
+  theme: {
+    container: {
+      center: true,
+    },
+    extend: {
+      colors: {
+        forest: {
+          50: '#f1f8ee',
+          100: '#ddeed4',
+          200: '#bbddaa',
+          300: '#93c67b',
+          400: '#71ae5a',
+          500: '#549341',
+          600: '#3f7632',
+          700: '#325d2a',
+          800: '#2d5016',
+          900: '#1f3a10',
+          950: '#0f2006',
+        },
+        earth: {
+          50: '#f9f5f0',
+          100: '#f1e6d7',
+          200: '#e1c9ab',
+          300: '#cfa778',
+          400: '#c08a55',
+          500: '#b47344',
+          600: '#a05e3a',
+          700: '#854831',
+          800: '#6d3c2d',
+          900: '#5a3227',
+          950: '#331913',
+        },
+        ginseng: {
+          50: '#fef1f2',
+          100: '#fce1e4',
+          200: '#f9c7cd',
+          300: '#f4a0a9',
+          400: '#ec6b7b',
+          500: '#e04258',
+          600: '#c41e3a',
+          700: '#a51832',
+          800: '#891830',
+          900: '#741a2f',
+          950: '#400813',
+        },
+        amber: {
+          50: '#fff8e7',
+          100: '#ffedc2',
+          200: '#ffd888',
+          300: '#ffbc4f',
+          400: '#ff9a21',
+          500: '#f4b942',
+          600: '#e5920c',
+          700: '#bf6a0c',
+          800: '#985213',
+          900: '#7c4414',
+          950: '#452207',
+        },
+      },
+      fontFamily: {
+        serif: ['"Noto Serif SC"', '"Source Han Serif SC"', 'serif'],
+        sans: ['"Noto Sans SC"', '"PingFang SC"', '"Microsoft YaHei"', 'sans-serif'],
+      },
+      boxShadow: {
+        'soft': '0 4px 20px -2px rgba(45, 80, 22, 0.1)',
+        'card': '0 2px 12px rgba(0, 0, 0, 0.06)',
+      },
+      backgroundImage: {
+        'forest-gradient': 'linear-gradient(135deg, #2d5016 0%, #3f7632 50%, #549341 100%)',
+        'earth-gradient': 'linear-gradient(135deg, #854831 0%, #a05e3a 50%, #b47344 100%)',
+      },
+    },
+  },
+  plugins: [],
+};
